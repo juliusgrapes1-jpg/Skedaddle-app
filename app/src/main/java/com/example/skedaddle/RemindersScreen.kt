@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -49,7 +50,15 @@ fun RemindersScreen(
     val c = SkedTheme.colors
     var filter by remember { mutableStateOf("All") }
 
-    val shown = ClassStore.byDay().filter {
+    val everyClass = ClassStore.byDay()
+    val todayCount = everyClass.count { daysFromToday(it.day) == 0 }
+    val counts = mapOf(
+        "All" to everyClass.size,
+        "Today" to todayCount,
+        "Upcoming" to everyClass.size - todayCount
+    )
+
+    val shown = everyClass.filter {
         filter == "All" ||
                 (filter == "Today" && daysFromToday(it.day) == 0) ||
                 (filter == "Upcoming" && daysFromToday(it.day) != 0)
@@ -71,12 +80,19 @@ fun RemindersScreen(
                 Text("Reminders", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
             }
 
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.height(10.dp))
+            // Tabs with an underline and a count badge
+            Row(modifier = Modifier.fillMaxWidth()) {
                 listOf("All", "Today", "Upcoming").forEach { name ->
-                    PillChip(name, filter == name) { filter = name }
+                    ReminderTab(
+                        label = name,
+                        count = counts[name] ?: 0,
+                        selected = filter == name,
+                        modifier = Modifier.weight(1f)
+                    ) { filter = name }
                 }
             }
+            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(c.border))
 
             if (shown.isEmpty()) {
                 Spacer(Modifier.height(40.dp))
@@ -127,23 +143,50 @@ fun RemindersScreen(
 }
 
 @Composable
-private fun PillChip(text: String, selected: Boolean, onClick: () -> Unit) {
+private fun ReminderTab(
+    label: String,
+    count: Int,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
     val c = SkedTheme.colors
-    val shape = RoundedCornerShape(20.dp)
-    Box(
-        modifier = Modifier
-            .height(36.dp)
-            .background(if (selected) SkedBlue else c.card, shape)
-            .border(1.dp, if (selected) SkedBlue else c.border, shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center
+    Column(
+        modifier = modifier.clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            text,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-            color = if (selected) Color.White else c.textPrimary
+        Row(
+            modifier = Modifier.padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                label,
+                fontSize = 12.sp,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip,
+                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                color = if (selected) SkedBlue else c.textSecondary
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                count.toString(),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (selected) Color.White else c.card,
+                modifier = Modifier
+                    .background(
+                        if (selected) SkedBlue else c.textSecondary,
+                        RoundedCornerShape(999.dp)
+                    )
+                    .padding(horizontal = 6.dp, vertical = 1.dp)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(if (selected) SkedBlue else Color.Transparent)
         )
     }
 }
