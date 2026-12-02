@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -124,17 +125,17 @@ object ReminderScheduler {
         )
     }
 
-    @SuppressLint("ScheduleExactAlarm")
+    // Set as an alarm-clock alarm: it rings on time even when the screen is off
     fun scheduleOne(context: Context, e: AlarmEntry, after: Long) {
         val time = nextTrigger(e, after) ?: return
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pi = pendingIntent(context, e)
-        val canExact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
-        if (canExact) {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, pi)
-        } else {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, pi)
-        }
+        val show = PendingIntent.getActivity(
+            context, 0,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        am.setAlarmClock(AlarmManager.AlarmClockInfo(time, show), pi)
     }
 
     private fun cancelOne(context: Context, id: Int) {
@@ -161,6 +162,21 @@ object ReminderScheduler {
     fun restore(context: Context) {
         val now = System.currentTimeMillis()
         loadEntries(context).forEach { scheduleOne(context, it, now) }
+    }
+
+    // Turn the screen on for a few seconds so you can see the reminder
+    @Suppress("DEPRECATION")
+    private fun wakeScreen(context: Context) {
+        try {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+            val lock = pm.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                "skedaddle:reminder"
+            )
+            lock.acquire(5000L)
+        } catch (e: Exception) {
+            // ignore, the notification still shows
+        }
     }
 
     // ---------- show the notification ----------
@@ -190,11 +206,16 @@ object ReminderScheduler {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setTimeoutAfter(120_000L)
             .setContentIntent(open)
             .build()
 
         val mgr = NotificationManagerCompat.from(context)
-        if (mgr.areNotificationsEnabled()) mgr.notify(e.id, notification)
+        if (mgr.areNotificationsEnabled()) {
+            mgr.notify(e.id, notification)
+            wakeScreen(context)
+        }
     }
 }
 

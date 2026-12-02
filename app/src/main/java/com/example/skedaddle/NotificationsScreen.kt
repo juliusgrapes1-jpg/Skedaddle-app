@@ -3,11 +3,12 @@ package com.example.skedaddle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,8 +39,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+private val NotePurple = Color(0xFF7C5CE0)
 
 private val noteTabs = listOf("all" to "All", "soon" to "Starting soon", "added" to "Added")
 
@@ -49,18 +57,29 @@ private fun matchesTab(n: AppNotification, tab: String): Boolean = when (tab) {
     else -> true
 }
 
-private fun timeAgo(ms: Long): String {
-    val mins = ((System.currentTimeMillis() - ms) / 60000).toInt()
-    return when {
-        mins < 1 -> "Just now"
-        mins < 60 -> "$mins min ago"
-        mins < 1440 -> {
-            val h = mins / 60
-            if (h == 1) "1 hr ago" else "$h hrs ago"
-        }
-        mins < 2880 -> "Yesterday"
-        else -> "${mins / 1440} days ago"
+private fun dayKey(ms: Long): Int {
+    val cal = Calendar.getInstance().apply { timeInMillis = ms }
+    return cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR)
+}
+
+// Heading for a group, for example "Today" and "Wed, Dec 2"
+private fun dayHeading(ms: Long): Pair<String, String> {
+    val key = dayKey(ms)
+    val today = dayKey(System.currentTimeMillis())
+    val yesterday = dayKey(System.currentTimeMillis() - 24L * 60 * 60 * 1000)
+    val date = SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date(ms))
+    return when (key) {
+        today -> "Today" to date
+        yesterday -> "Yesterday" to date
+        else -> date to ""
     }
+}
+
+// The time the notification arrived, split in two lines (10:18 and AM)
+private fun arrivalTime(ms: Long): Pair<String, String> {
+    val d = Date(ms)
+    return SimpleDateFormat("h:mm", Locale.getDefault()).format(d) to
+            SimpleDateFormat("a", Locale.getDefault()).format(d)
 }
 
 @Composable
@@ -74,7 +93,7 @@ fun NotificationsScreen(
     val shown = all.filter { matchesTab(it, tab) }
     val anyUnread = all.any { !it.read }
 
-    // When you leave this screen, everything counts as read
+    // When you leave this screen, everything counts as read (it stays in the list, just not highlighted)
     DisposableEffect(Unit) {
         onDispose { NotificationStore.markAllRead() }
     }
@@ -87,6 +106,8 @@ fun NotificationsScreen(
             .padding(horizontal = 20.dp)
     ) {
         Spacer(Modifier.height(16.dp))
+
+        // Top bar
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
@@ -115,47 +136,66 @@ fun NotificationsScreen(
                 Text(
                     "Mark all read",
                     fontSize = 13.sp,
-                    color = c.accentText,
+                    fontWeight = FontWeight.Medium,
+                    color = SkedBlue,
                     modifier = Modifier
                         .clickable { NotificationStore.markAllRead() }
                         .padding(vertical = 8.dp)
                 )
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(10.dp))
 
-        // Tabs
-        val tabShape = RoundedCornerShape(14.dp)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(c.card, tabShape)
-                .border(1.dp, c.border, tabShape)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
+        // Tabs with an underline and unread badges
+        Row(modifier = Modifier.fillMaxWidth()) {
             noteTabs.forEach { (key, label) ->
                 val on = tab == key
                 val unread = all.count { matchesTab(it, key) && !it.read }
-                Box(
+                Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (on) SkedBlue else Color.Transparent)
-                        .clickable { tab = key }
-                        .padding(vertical = 9.dp),
-                    contentAlignment = Alignment.Center
+                        .clickable { tab = key },
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
-                        label + if (unread > 0) "  $unread" else "",
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
-                        color = if (on) Color.White else c.textSecondary
+                    Row(
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            label,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip,
+                            fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+                            color = if (on) SkedBlue else c.textSecondary
+                        )
+                        if (unread > 0) {
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                unread.toString(),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White,
+                                modifier = Modifier
+                                    .background(
+                                        if (on) SkedBlue else c.textSecondary,
+                                        RoundedCornerShape(999.dp)
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(if (on) SkedBlue else Color.Transparent)
                     )
                 }
             }
         }
+        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(c.border))
         Spacer(Modifier.height(14.dp))
 
         if (shown.isEmpty()) {
@@ -195,8 +235,34 @@ fun NotificationsScreen(
                 }
             }
         } else {
+            val groups = shown.groupBy { dayKey(it.timeMs) }.values.toList()
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                shown.forEach { NoteCard(it) { onClassClick(it.classId) } }
+                groups.forEach { group ->
+                    val heading = dayHeading(group.first().timeMs)
+                    Row(
+                        modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            heading.first,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = c.textPrimary
+                        )
+                        if (heading.second.isNotBlank()) {
+                            Spacer(Modifier.width(8.dp))
+                            Text(heading.second, fontSize = 12.sp, color = c.textSecondary)
+                        }
+                    }
+                    group.forEachIndexed { index, note ->
+                        NoteRow(
+                            note = note,
+                            isLast = index == group.lastIndex,
+                            onClick = { onClassClick(note.classId) }
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
                 Spacer(Modifier.height(20.dp))
             }
         }
@@ -204,85 +270,131 @@ fun NotificationsScreen(
 }
 
 @Composable
-private fun NoteCard(note: AppNotification, onClick: () -> Unit) {
+private fun NoteRow(note: AppNotification, isLast: Boolean, onClick: () -> Unit) {
     val c = SkedTheme.colors
     val cls = ClassStore.get(note.classId) ?: return
+    val isSoon = note.kind == NoteKind.SOON
+    val unread = !note.read
 
-    val icon: ImageVector
-    val tileBg: Color
-    val tileFg: Color
-    val title: String
-    if (note.kind == NoteKind.SOON) {
-        icon = Icons.Filled.Notifications; tileBg = c.amberSoft; tileFg = c.amberText
-        title = "Class starting soon"
-    } else {
-        icon = Icons.Filled.Add; tileBg = SkedTints.greenSoft; tileFg = SkedTints.greenText
-        title = "Class added"
-    }
+    // Colors: blue for "starting soon", purple for "class added"
+    val accent = if (isSoon) SkedBlue else NotePurple
+    val softBg = if (isSoon) c.accentSoft else SkedTints.purpleSoft
+    val softFg = if (isSoon) c.accentText else SkedTints.purpleText
+
+    val icon: ImageVector = if (isSoon) Icons.Filled.Notifications else Icons.Filled.Add
+    val title = if (isSoon) "Class starting soon" else "Class added"
+
+    val tileBg = if (unread) accent else softBg
+    val tileFg = if (unread) Color.White else softFg
 
     val isToday = cls.day == todayShort()
-    val tag = if (isToday) "Today" else "Upcoming · ${dayLabel(cls.day)}"
-    val tagBg = if (isToday) SkedBlue else SkedTints.purpleSoft
-    val tagFg = if (isToday) Color.White else SkedTints.purpleText
+    val chip = when {
+        isSoon && note.minLeft <= 0 -> "Now"
+        isSoon -> "In ${note.minLeft} min"
+        isToday -> "Today"
+        else -> "Upcoming · ${dayLabel(cls.day)}"
+    }
+
     val meta = "${formatClassTime(cls.startMin)} – ${formatClassTime(cls.endMin)}" +
             if (cls.room.isNotBlank()) " · ${cls.room}" else ""
 
+    val arrival = arrivalTime(note.timeMs)
     val shape = RoundedCornerShape(16.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 8.dp)
-            .clip(shape)
-            .then(
-                if (note.read) Modifier.background(c.card).border(1.dp, c.border, shape)
-                else Modifier.background(c.accentSoft)
-            )
-            .clickable(onClick = onClick)
-            .padding(12.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .background(tileBg, RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center
+
+    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        // Arrival time on the left
+        Column(
+            modifier = Modifier.width(44.dp).padding(top = 12.dp),
+            horizontalAlignment = Alignment.End
         ) {
-            Icon(icon, contentDescription = null, tint = tileFg, modifier = Modifier.size(19.dp))
+            Text(
+                arrival.first,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (unread) c.textPrimary else c.textSecondary
+            )
+            Text(arrival.second, fontSize = 10.sp, color = c.textSecondary)
         }
-        Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
+
+        // Dot and line
+        Column(
+            modifier = Modifier.width(22.dp).fillMaxHeight(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(Modifier.height(16.dp))
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(if (unread) accent else c.border)
+            )
+            if (!isLast) {
+                Box(
+                    modifier = Modifier
+                        .width(2.dp)
+                        .weight(1f)
+                        .background(c.track)
+                )
+            }
+        }
+
+        // Card
+        Box(modifier = Modifier.weight(1f).padding(bottom = 10.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(c.card)
+                    .border(if (unread) 1.5.dp else 1.dp, if (unread) accent else c.border, shape)
+                    .clickable(onClick = onClick)
+                    .padding(12.dp)
             ) {
-                Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.textPrimary)
-                if (!note.read) {
-                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(SkedBlue))
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .background(tileBg, RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = tileFg, modifier = Modifier.size(19.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        title,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = c.textPrimary
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        NotificationStore.messageFor(note),
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        color = c.textPrimary
+                    )
+                    Spacer(Modifier.height(7.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            chip,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = softFg,
+                            modifier = Modifier
+                                .background(softBg, RoundedCornerShape(999.dp))
+                                .padding(horizontal = 9.dp, vertical = 2.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            meta,
+                            fontSize = 12.sp,
+                            color = c.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                NotificationStore.messageFor(note),
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                color = c.textPrimary
-            )
-            Spacer(Modifier.height(7.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    tag,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = tagFg,
-                    modifier = Modifier
-                        .background(tagBg, RoundedCornerShape(999.dp))
-                        .padding(horizontal = 9.dp, vertical = 2.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(meta, fontSize = 12.sp, color = c.textSecondary, modifier = Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(timeAgo(note.timeMs), fontSize = 11.sp, color = c.textSecondary)
         }
     }
 }

@@ -48,16 +48,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private data class Tone(val dot: Color, val soft: Color, val text: Color)
+// Solid card colors for classes. Each class takes the next color, then it starts over.
+class ClassTone(val dot: Color, val soft: Color, val border: Color, val text: Color)
 
-@Composable
-private fun toneFor(index: Int): Tone {
-    val c = SkedTheme.colors
-    return when (index % 3) {
-        0 -> Tone(Color(0xFF378ADD), c.accentSoft, c.accentText)
-        1 -> Tone(Color(0xFF7F77DD), SkedTints.purpleSoft, SkedTints.purpleText)
-        else -> Tone(Color(0xFF1D9E75), SkedTints.greenSoft, SkedTints.greenText)
-    }
+private val classTones = listOf(
+    ClassTone(Color(0xFF2563EB), Color(0xFFCFDDFB), Color(0xFF8FB0F3), Color(0xFF1E3FA8)), // Blue
+    ClassTone(Color(0xFF7C5CE0), Color(0xFFDCD2FA), Color(0xFFAD97EE), Color(0xFF43299E)), // Purple
+    ClassTone(Color(0xFF4F5BD5), Color(0xFFD3D8FA), Color(0xFF98A3EE), Color(0xFF2B3494)), // Indigo
+    ClassTone(Color(0xFFD6478A), Color(0xFFF8D5E6), Color(0xFFEBA0C4), Color(0xFF8E2458)), // Pink
+    ClassTone(Color(0xFF0EA5D9), Color(0xFFCDEBF7), Color(0xFF86C7E6), Color(0xFF0F5A80)), // Sky
+    ClassTone(Color(0xFFE5654A), Color(0xFFFAD9D0), Color(0xFFEFA593), Color(0xFF8A2F1B))  // Coral
+)
+
+fun classTone(item: ClassItem): ClassTone {
+    val index = ClassStore.classes.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
+    return classTones[index % classTones.size]
 }
 
 private fun durationLabel(minutes: Int): String {
@@ -220,7 +225,6 @@ fun DashboardScreen(
                 groups.entries.forEachIndexed { groupIndex, entry ->
                     val day = entry.key
                     val items = entry.value
-                    val tone = toneFor(groupIndex)
                     val total = allUpcoming.count { it.day == day }
 
                     Spacer(Modifier.height(if (groupIndex == 0) 12.dp else 14.dp))
@@ -245,7 +249,6 @@ fun DashboardScreen(
                     items.forEachIndexed { i, item ->
                         TimelineRow(
                             item = item,
-                            tone = tone,
                             isFirst = i == 0,
                             isLast = i == items.lastIndex,
                             onClick = { onClassClick(item.id) }
@@ -343,12 +346,12 @@ private fun SectionHeader(title: String, onViewAll: () -> Unit = {}) {
 @Composable
 private fun TimelineRow(
     item: ClassItem,
-    tone: Tone,
     isFirst: Boolean,
     isLast: Boolean,
     onClick: () -> Unit
 ) {
     val c = SkedTheme.colors
+    val tone = classTone(item)
     val time = formatClassTime(item.startMin)
     val lineColor = tone.dot.copy(alpha = 0.35f)
     Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
@@ -405,7 +408,7 @@ private fun TimelineRow(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(tone.soft)
-                    .border(1.dp, tone.dot.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
+                    .border(1.5.dp, tone.border, RoundedCornerShape(14.dp))
                     .clickable(onClick = onClick)
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
@@ -418,7 +421,7 @@ private fun TimelineRow(
                 )
                 if (item.placeLine().isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
-                    Text(item.placeLine(), fontSize = 12.sp, color = c.textSecondary)
+                    Text(item.placeLine(), fontSize = 12.sp, color = Color(0xFF4A5078))
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -426,7 +429,7 @@ private fun TimelineRow(
                     fontSize = 11.sp,
                     color = tone.text,
                     modifier = Modifier
-                        .background(c.card, RoundedCornerShape(999.dp))
+                        .background(Color.White, RoundedCornerShape(999.dp))
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                 )
             }
